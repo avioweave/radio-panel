@@ -59,7 +59,7 @@ export class RadioPanel extends EventTarget {
   /**
    * Ask the panel where its selectors are right now. The panel only sends input when something changes, so without
    * this both modes stay null until the first touch. On the multi panel (same family) asking for feature report 0
-   * returns the switch bytes; that is seen on the multi panel, not yet checked on the radio panel. So the answer is
+   * returns the switch bytes; that is seen on real radio and multi panels. So the answer is
    * only trusted when it looks like switch bytes (exactly one position set in EACH row); otherwise nothing changes.
    * Returns the decoded state, or null when the browser or panel can't answer or the answer looks wrong.
    */
