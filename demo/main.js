@@ -129,8 +129,8 @@ function addLab(container, panel, label) {
   const box = document.createElement('details');
   box.className = 'lab';
   box.innerHTML = `<summary>Display lab: send raw bytes (find out what each value shows)</summary>
-    <p class="hint">Per the sources: 00-09 a digit, 0F blank, D0-D9 a digit with its decimal point, maybe E0 a dash.
-      Anything else is undocumented: try it and note what you see. The picture prints the byte sent under each digit
+    <p class="hint">Seen on a real panel: the low hex digit 0-9 is the digit (13 shows 3), D_ adds its decimal point, E_ is a dash, a low hex digit A-F blanks (0F, FF).
+      Anything else is untested: try it and note what you see. The picture prints the byte sent under each digit
       (the digits themselves are drawn the way the sources describe, so compare with the real panel).
       "Back to radios" returns the panel to normal.</p>
     <fieldset class="group"><legend>Send these bytes</legend>

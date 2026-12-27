@@ -74,7 +74,9 @@ export function inputValue(bytes) {
 //   0x0F        blank                                             (fpanels, SaitekBridge; saitek-plugin-xplane
 //                                                                   uses 0xFF: any non-digit value blanks it)
 //   0xD0 | n    digit n with the decimal point after it lit       (all three sources)
-//   0xE0        a dash / minus sign                               (fpanels only: "1110xxxx"; not confirmed)
+//   0xE0        a dash / minus sign                               (fpanels: "1110xxxx"; seen on a real panel, top row)
+// Seen on a real panel (Display lab, top active window, bytes 13 D3 E0 FF showed "33.-" and a blank): with any other
+// high hex digit (seen with 0x1_) only the low hex digit counts, so 0x13 shows 3; a low hex digit above 9 is blank.
 export const BLANK = 0x0f;
 export const DOT = 0xd0;
 export const DASH = 0xe0;
@@ -107,10 +109,10 @@ export function encodeWindow(value) {
 export function decodeWindow(bytes) {
   let s = '';
   for (const b of toBytes(bytes)) {
-    if (b <= 9) s += String(b);
-    else if ((b & 0xf0) === DOT && (b & 0x0f) <= 9) s += String(b & 0x0f) + '.';
-    else if ((b & 0xf0) === DASH) s += '-';
-    else s += ' ';
+    const hi = b & 0xf0, lo = b & 0x0f;
+    if (hi === DASH) s += '-';
+    else if (lo > 9) s += ' ';
+    else s += String(lo) + (hi === DOT ? '.' : '');
   }
   return s;
 }

@@ -87,7 +87,7 @@ Written for the Logitech G Saitek Pro Flight Radio Panel. Logitech's specificati
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | **Confirmed**, December 2026, one panel (model JU0022): Chrome lists it in the WebHID chooser with no driver; both selectors, both rings of both knobs and both ACT/STBY buttons work; all four windows show the demo's numbers with their decimal points in every selector position (steps 1-11 of the hands-on test below behaved as expected). Both selectors are read correctly right after connecting; the panel's own report descriptor reads as shown under "What the panel says about itself". Digit codes beyond 0-9, blank and the decimal point are still to be tried in the Display lab. |
+| macOS + Chrome | **Confirmed**, December 2026, one panel (model JU0022): Chrome lists it in the WebHID chooser with no driver; both selectors, both rings of both knobs and both ACT/STBY buttons work; all four windows show the demo's numbers with their decimal points in every selector position (steps 1-11 of the hands-on test below behaved as expected). Both selectors are read correctly right after connecting; the panel's own report descriptor reads as shown under "What the panel says about itself". In the Display lab, digit bytes `13 D3 E0 FF` showed `3`, `3.`, `-` and a blank (see Digit codes). |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
@@ -337,9 +337,13 @@ Every report carries both selector positions.
 | Byte | Shows | Sources |
 | --- | --- | --- |
 | `0x00`-`0x09` | digit 0-9 | fpanels, xplane, Bridge |
-| `0x0F` | blank | fpanels, Bridge (xplane uses `0xFF`; any non-digit value blanks) |
+| `0x0F` | blank | fpanels, Bridge (xplane uses `0xFF`); `0xFF` blank seen on a real panel |
 | `0xD0` + digit | that digit with its decimal point lit (`0xD8` = `8.`) | fpanels, xplane, Bridge |
-| `0xE0` | dash / minus | fpanels only ("1110xxxx"); not confirmed |
+| `0xE0` | dash / minus | fpanels ("1110xxxx"); **seen on a real panel** (top row) |
+| other high hex digit | only the low hex digit counts: `0x13` shows `3` | **seen on a real panel** (same as the multi panel) |
+
+So on the radio panel the high hex digit picks the extra: `D` adds the decimal point, `E` makes a dash, anything
+else adds nothing. This differs from the multi panel, where a *low* hex digit of `E` was the dash (bottom row only).
 
 Example from SaitekBridge: `118.25` → `01 01 D8 02 05`. With hidapi-style tools the buffer is 23 bytes because the
 report id `0x00` goes first; in WebHID it is `device.sendFeatureReport(0, twentyTwoBytes)`. The library sends as many
@@ -377,15 +381,13 @@ now answers with this same descriptor.
   saitek-plugin-xplane says one report per click. The library counts a click when a knob bit appears, or when it is
   still set in a report where nothing else changed (the panel only reports changes, so a repeated report means
   another click). That counts correctly under both descriptions; the unit tests check both. Real hardware decides.
-- **Dash:** only fpanels describes one (`1110xxxx`). The library sends `0xE0` for `-` but nothing in the demo uses it.
+- **Dash:** only fpanels describes one (`1110xxxx`), and the real panel agrees (`0xE0` showed `-`). The library sends `0xE0` for `-`; nothing in the demo uses it.
 
 ### Not confirmed yet (needs the real panel)
 
-- The digit codes beyond 0-9, blank and the decimal point. On the multi panel, which shares this digit scheme, the
-  real panel showed only the low hex digit of each byte (`0x13` showed `3`) and a byte ending in `E` was a minus on
-  its bottom row only. Seen on the multi panel, not yet checked on the radio panel; the radio panel may differ
-  because it uses the high hex digit (`0xD_`) for the decimal point.
-- Which of the two knob report styles (above) the panel uses (the library handles both, and counting worked on the real panel), and the dash code.
+- Whether the dash (`0xE0`) also works on the bottom row and in the standby windows (seen in the top active window),
+  and what high hex digits other than `0`, `1`, `D`, `E` do.
+- Which of the two knob report styles (above) the panel uses (the library handles both, and counting worked on the real panel).
 
 ### Sources
 

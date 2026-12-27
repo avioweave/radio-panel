@@ -44,6 +44,7 @@ test('encodeWindow: digits, decimal point, blanks, dash, errors', () => {
   assert.throws(() => encodeWindow('12A'), /can't show "A"/);
   for (const t of ['118.02', '  362', ' 1200', '12.4', '-----', '8.8.8.8.8.']) assert.equal(decodeWindow(encodeWindow(t)).trim(), t.trim());
   assert.equal(decodeWindow([0xff, 0x0a, 0x0f, 0xd3, 0x07]), '   3.7', 'any non-digit blanks (0xFF in saitek-plugin-xplane)');
+  assert.equal(decodeWindow([0x13, 0xd3, 0xe0, 0xff, 0x0f]), '33.-  ', 'seen on a real panel: 13 D3 E0 FF -> "33.-" and a blank');
 });
 
 test('buildReport: 22 bytes, windows in the order top active, top standby, bottom active, bottom standby', () => {
