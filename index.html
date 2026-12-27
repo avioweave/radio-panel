@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvioWeave Radio Panel demo</title>
+<link rel="stylesheet" href="demo/style.css">
+</head>
+<body>
+<header>
+  <h1>AvioWeave Radio Panel <small>demo</small></h1>
+  <p>A pretend cockpit radio stack, tuned from a USB radio panel (USB 06A3:0D05, works with the Logitech G Flight
+     Radio Panel). The panel only reports its knobs and buttons and shows the digits this page sends; the radios live
+     in the page. Each row works on its own: turn its selector to COM1, COM2, NAV1, NAV2, ADF, DME or XPDR, turn the
+     knob to dial the <b>standby</b> (right) number, and press ACT/STBY to swap it into <b>active</b> (left).</p>
+</header>
+
+<main>
+  <p id="readout" class="readout"></p>
+
+  <section id="connectBox" hidden>
+    <button type="button" id="connect">Connect panel</button>
+    <button type="button" id="forgetAll" title="Disconnect every panel and make the browser forget them">Forget all panels</button>
+    <span class="hint">Pick the panel in the browser's window. Two panels? Click Connect once per panel; Identify shows which is which.</span>
+  </section>
+  <p id="noHid" hidden>This browser can't talk to USB HID devices, so only the pretend panel below works. To use a
+    real panel, open this page in <b>Chrome</b> or <b>Edge</b> on a computer (over https or localhost).</p>
+
+  <section id="panelList"></section>
+
+  <section id="previewBox" class="card">
+    <h3>Pretend panel <small>(click it: selector labels, ACT/STBY, left or right half of the outer ring or the inner knob)</small></h3>
+    <canvas id="preview" width="900" height="330"></canvas>
+  </section>
+
+  <section>
+    <h3>Knob and button log</h3>
+    <ul id="log" class="log"></ul>
+  </section>
+</main>
+<script type="module" src="demo/main.js"></script>
+</body>
+</html>

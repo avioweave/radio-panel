@@ -1,0 +1,119 @@
+// Browser smoke test for the demo page (headless Chromium via Playwright).
+//   python3 -m http.server 8765 &   then   node test/browser-demo.mjs http://127.0.0.1:8765/ [out-dir]
+// Clicks the pictures with the real mouse, so every input goes through the library exactly like a real panel's
+// reports would (mock HID device -> RadioPanel -> events -> pretend radios -> setWindows -> feature report).
+// Prints a pass/fail count and exits non-zero on any failure.
+// require() honors NODE_PATH (ESM imports don't), so a shared Playwright install works: NODE_PATH=... node ...
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const base = process.argv[2] || 'http://127.0.0.1:8765/';
+const out = process.argv[3] || '.';
+let pass = 0, fail = 0;
+const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1100, height: 1300 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+// mouse helpers: picture coordinates -> page coordinates of a given canvas
+async function point(selector, kind, row, name) {
+  return page.evaluate(async ([selector, kind, row, name]) => {
+    const { controlPoint, PICTURE_W, PICTURE_H } = await import('./demo/picture.js');
+    const [x, y] = controlPoint(kind, row, name);
+    document.querySelector(selector).scrollIntoView({ block: 'center' });
+    const r = document.querySelector(selector).getBoundingClientRect();
+    return [r.left + x * r.width / PICTURE_W, r.top + y * r.height / PICTURE_H];
+  }, [selector, kind, row, name]);
+}
+async function click(selector, kind, row, name, times = 1) {
+  for (let i = 0; i < times; i++) {
+    const [x, y] = await point(selector, kind, row, name);
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up();
+  }
+}
+const wait = (ms = 250) => page.waitForTimeout(ms);
+const pixel = (selector, x, y) => page.evaluate(([s, x, y]) => [...document.querySelector(s).getContext('2d').getImageData(x, y, 1, 1).data], [selector, x, y]);
+const digitBox = (row, which, i) => page.evaluate(async (a) => (await import('./demo/picture.js')).digitBox(...a), [row, which, i]);
+
+// ---- 1. no panel: the pretend preview panel works by itself
+await page.goto(base);
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+const ui = await page.evaluate(() => ({ connect: !document.getElementById('connectBox').hidden, preview: !document.getElementById('previewBox').hidden }));
+check('preview panel visible without hardware', ui.preview);
+check('Connect shown (Chromium has WebHID on localhost)', ui.connect);
+await wait();
+let s = await page.evaluate(() => demo.preview.shown);
+check('preview starts on COM1 over NAV1', s?.topActive === '122.80' && s?.topStandby === '118.00' && s?.bottomActive === '110.50' && s?.bottomStandby === '113.90', JSON.stringify(s));
+await click('#preview', 'knob', 'top', 'outer+', 2);      // 118 -> 120 MHz
+await click('#preview', 'knob', 'top', 'inner+', 3);      // .000 -> .075
+await wait();
+s = await page.evaluate(() => ({ r: demo.radios.COM1, shown: demo.preview.shown, mock: demo.previewBus.panels[0].shown }));
+check('COM1 standby dialed to 120.075 (shown "120.07")', s.r.standby === 120075 && s.shown.topStandby === '120.07', JSON.stringify(s.shown));
+check('page mirror = bytes the pretend panel received', JSON.stringify(s.shown) === JSON.stringify(s.mock));
+await click('#preview', 'swap', 'top');
+await wait();
+s = await page.evaluate(() => demo.preview.shown);
+check('ACT/STBY swaps: active 120.07, standby 122.80', s.topActive === '120.07' && s.topStandby === '122.80', JSON.stringify(s));
+// the picture really lights the decimal point after the third digit, and not after the fourth
+const dotOn = (await digitBox('top', 'active', 2)).dot, dotOff = (await digitBox('top', 'active', 3)).dot;
+const [on, off] = [await pixel('#preview', ...dotOn), await pixel('#preview', ...dotOff)];
+check('decimal point drawn lit after "120", dark after the next digit', on[0] > 200 && off[0] < 80, JSON.stringify({ on, off }));
+await click('#preview', 'mode', 'bottom', 'XPDR');
+await click('#preview', 'knob', 'bottom', 'outer-', 2);   // 12 -> 10 (left pair)
+await click('#preview', 'knob', 'bottom', 'inner-', 1);   // 00 -> 77 (right pair, octal)
+await wait();
+s = await page.evaluate(() => demo.preview.shown);
+check('bottom row on XPDR: active " 1200", standby dialed to " 1077" (octal digits only)', s.bottomActive === ' 1200' && s.bottomStandby === ' 1077', JSON.stringify(s));
+await click('#preview', 'mode', 'top', 'NAV2');
+await click('#preview', 'knob', 'top', 'inner-', 1);
+await wait();
+s = await page.evaluate(() => demo.preview.shown);
+check('top row on NAV2: 108.20 / 115.75 (50 kHz step)', s.topActive === '108.20' && s.topStandby === '115.75', JSON.stringify(s));
+await page.screenshot({ path: `${out}/demo-preview.png`, fullPage: true });
+
+// ---- 2. ?mock=1: two pretend panels through Connect, sharing one radio stack
+await page.goto(base + '?mock=1');
+await page.waitForFunction(() => window.demo, null, { timeout: 30000 });
+await page.click('#connect'); await page.click('#connect');
+await page.waitForFunction(() => document.querySelectorAll('#panelList .card').length === 2, null, { timeout: 10000 });
+check('two panel cards after two Connect clicks', true);
+check('preview hidden once panels are connected', await page.evaluate(() => document.getElementById('previewBox').hidden));
+const c1 = '#panelList .card:nth-child(1) canvas', c2 = '#panelList .card:nth-child(2) canvas';
+await wait();
+s = await page.evaluate(() => demo.panels.panels.map((p) => ({ modes: p.modes, shown: p.shown })));
+check('selectors unknown until touched: displays blank', s.every((p) => p.modes.top === null && p.shown?.topActive === '     '), JSON.stringify(s));
+await click(c1, 'mode', 'top', 'COM2');
+await click(c1, 'knob', 'top', 'outer-', 1);              // 121.900 -> 120.900
+await click(c2, 'mode', 'top', 'ADF');
+await click(c2, 'knob', 'top', 'outer+', 2);              // 1250 -> 1450
+await click(c2, 'knob', 'top', 'inner-', 5);              // 1450 -> 1445
+await click(c2, 'swap', 'top');
+await click(c2, 'mode', 'bottom', 'DME');
+await click(c2, 'mode', 'bottom', 'COM2');                 // panel 2 bottom row also on COM2: same radio
+await wait(400);
+s = await page.evaluate(() => ({ mock: demo.bus.panels.map((m) => m.shown), shown: demo.panels.panels.map((p) => p.shown), modes: demo.panels.panels.map((p) => p.modes) }));
+check('panel 1: top COM2, bottom NAV1 (reported with the first touch)', s.modes[0].top === 'COM2' && s.modes[0].bottom === 'NAV1', JSON.stringify(s.modes));
+check('panel 1 shows COM2 124.35 / 120.90', s.mock[0].topActive === '124.35' && s.mock[0].topStandby === '120.90', JSON.stringify(s.mock[0]));
+check('panel 2 ADF swapped: active " 1445", standby "  362"', s.mock[1].topActive === ' 1445' && s.mock[1].topStandby === '  362', JSON.stringify(s.mock[1]));
+check('panel 2 bottom shows the same COM2 as panel 1', s.mock[1].bottomActive === '124.35' && s.mock[1].bottomStandby === '120.90', JSON.stringify(s.mock[1]));
+check('each page mirror = its panel\'s received bytes', JSON.stringify(s.shown) === JSON.stringify(s.mock));
+await click(c2, 'mode', 'bottom', 'DME');
+await wait();
+s = await page.evaluate(() => ({ shown: demo.bus.panels[1].shown, d: demo.radios.DME }));
+check('DME shows distance with a decimal point and speed 120', /^ *\d+\.\d$/.test(s.shown.bottomActive) && s.shown.bottomStandby === '  120', JSON.stringify(s.shown));
+await page.click('#panelList .card:nth-child(2) .identify');
+await wait();
+s = await page.evaluate(() => demo.bus.panels[1].shown);
+check('Identify shows "22222" in every window', Object.values(s).every((t) => t === '22222'), JSON.stringify(s));
+await page.screenshot({ path: `${out}/demo-mock.png`, fullPage: true });
+await page.click('#panelList .card:nth-child(1) .forget');
+await wait();
+check('Disconnect & forget removes the card', await page.evaluate(() => document.querySelectorAll('#panelList .card').length === 1));
+
+check('no page errors', errors.length === 0, errors.join(' | '));
+console.log(`\nbrowser demo: ${pass} passed, ${fail} failed`);
+await browser.close();
+process.exit(fail ? 1 : 0);
