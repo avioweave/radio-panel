@@ -16,10 +16,14 @@ const event = (type, props) => Object.assign(new Event(type), props);
 // What Chrome would show in HIDDevice.collections: 3 input bytes and a 22-byte feature report, report id 0. This is
 // a guess: no public source prints the radio panel's report descriptor, and it has not been read on a real panel
 // yet (the demo's Display lab can show it). Only the sizes come from the sources.
+// The real panel's report descriptor, as Chrome reports it (HIDDevice.collections), read from a real panel:
+// input 24 one-bit switches; feature 20 digit bytes, then 14 one-bit fields, then 2 bits of padding.
+const range = (page, lo, hi) => ({ isRange: true, usages: [], usageMinimum: (page << 16) | lo, usageMaximum: (page << 16) | hi });
 const COLLECTIONS = [{
   usagePage: 0x0001, usage: 0x0000,
-  inputReports: [{ reportId: 0, items: [{ reportSize: 8, reportCount: 3 }] }],
-  featureReports: [{ reportId: 0, items: [{ reportSize: 8, reportCount: REPORT_BYTES }] }],
+  inputReports: [{ reportId: 0, items: [{ reportSize: 1, reportCount: 24, ...range(9, 1, 24) }] }],
+  featureReports: [{ reportId: 0, items: [{ reportSize: 8, reportCount: 20, ...range(1, 1, 20) },
+    { reportSize: 1, reportCount: 14, ...range(9, 1, 14) }, { reportSize: 2, reportCount: 1, isConstant: true, usages: [] }] }],
 }];
 
 const R = (row) => {
@@ -39,8 +43,7 @@ function makeMock(opts, index) {
     collections: opts.noDescriptor ? [] : COLLECTIONS,
     async open() { if (opts.failOpen) throw new DOMException('Failed to open the device.', 'NotAllowedError'); this.opened = true; },
     async close() { this.opened = false; },
-    // Like the multi panel (seen there, not yet checked on the radio panel): asking for feature report 0 answers with
-    // the 3 switch bytes. opts.noReadBack: no answer at all, opts.readBack: answer these bytes instead.
+    // Like the real panel: asking for feature report 0 answers with the 3 switch bytes (not the display). opts.noReadBack: no answer at all, opts.readBack: answer these bytes instead.
     ...(opts.noReadBack ? {} : { async receiveFeatureReport() {
       if (!this.opened) throw new DOMException('The device must be opened first.', 'InvalidStateError');
       return new DataView(Uint8Array.from(opts.readBack || bytes).buffer);

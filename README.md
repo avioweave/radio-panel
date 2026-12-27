@@ -87,7 +87,7 @@ Written for the Logitech G Saitek Pro Flight Radio Panel. Logitech's specificati
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | **Confirmed**, December 2026, one panel (model JU0022): Chrome lists it in the WebHID chooser with no driver; both selectors, both rings of both knobs and both ACT/STBY buttons work; all four windows show the demo's numbers with their decimal points in every selector position (steps 1-11 of the hands-on test below behaved as expected). The Display lab results and the read-on-connect check are still to come. |
+| macOS + Chrome | **Confirmed**, December 2026, one panel (model JU0022): Chrome lists it in the WebHID chooser with no driver; both selectors, both rings of both knobs and both ACT/STBY buttons work; all four windows show the demo's numbers with their decimal points in every selector position (steps 1-11 of the hands-on test below behaved as expected). Both selectors are read correctly right after connecting; the panel's own report descriptor reads as shown under "What the panel says about itself". Digit codes beyond 0-9, blank and the decimal point are still to be tried in the Display lab. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
@@ -243,7 +243,8 @@ panels.reconnect();                                 // next visit: reopens allow
 
 The panel sends a report only when something changes. On the multi panel from the same family, asking the panel
 for its feature report (`receiveFeatureReport(0)`) answers with its switch bytes, so the page knows the selector
-straight away. That was seen on the multi panel, not yet checked on the radio panel. So `open()` asks, and trusts
+straight away. **The radio panel does the same** (seen on a real panel: Read back gave `10 01 00`, which is the top
+selector on ADF and the bottom on COM2, and both selectors were right on connect). So `open()` asks, and trusts
 the answer only if it looks like switch bytes (exactly one position set for each row); then `modes` is known and
 `mode` events fire. Otherwise `panel.modes` stays `{ top: null, bottom: null }` until the first touch of any control
 (every report carries both selector positions), and the demo says "Turn each mode selector once".
@@ -329,7 +330,7 @@ Every report carries both selector positions.
 | 5-9 | top row, standby (right) | fpanels, Bridge (xplane: "?") |
 | 10-14 | bottom row, active | fpanels, Bridge (xplane: "?") |
 | 15-19 | bottom row, standby | fpanels, Bridge (xplane: "?") |
-| 20-21 | unused (we send 0) | fpanels, Bridge: 0; xplane: `0xFF 0xFF` |
+| 20-21 | 14 one-bit fields plus 2 bits of padding in the panel's own descriptor; nothing known to use them (we send 0) | fpanels, Bridge: 0; xplane: `0xFF 0xFF`; descriptor read from a real panel |
 
 **Digit codes:**
 
@@ -343,6 +344,27 @@ Every report carries both selector positions.
 Example from SaitekBridge: `118.25` → `01 01 D8 02 05`. With hidapi-style tools the buffer is 23 bytes because the
 report id `0x00` goes first; in WebHID it is `device.sendFeatureReport(0, twentyTwoBytes)`. The library sends as many
 bytes as the panel's HID descriptor declares (22 per the sources).
+
+### What the panel says about itself (seen on a real panel)
+
+Chrome's view of the panel's HID report descriptor ("Ask the panel" in the Display lab):
+
+```
+Logitech Flight Radio Panel  vendor 0x06a3 product 0x0d05
+collection: usage page 0x0001, usage 0x0000
+  in (panel -> computer): report id 0, 3 bytes
+    bits 0-23: 24x1 bits, data, usages 0x00090001-0x00090018
+  feature (both ways): report id 0, 22 bytes
+    bits 0-159: 20x8 bits, data, usages 0x00010001-0x00010014
+    bits 160-173: 14x1 bits, data, usages 0x00090001-0x0009000e
+    bits 174-175: 1x2 bits, PADDING (constant), no usage
+```
+
+In plain words: the panel sends 3 bytes of 24 on/off switches (the 14 selector positions, 2 buttons and 8 knob
+directions, which fills all 24); it takes 22 bytes back: 20 digit bytes (one per digit, four windows of five) and
+then 14 on/off fields and 2 padding bits. The descriptor doesn't say what the 14 fields do; their count matches the
+14 selector positions, the same pattern as the multi panel, whose extra bits did nothing visible. The pretend panel
+now answers with this same descriptor.
 
 ### Where the sources agree and where they don't
 
@@ -359,8 +381,6 @@ bytes as the panel's HID descriptor declares (22 per the sources).
 
 ### Not confirmed yet (needs the real panel)
 
-- The panel's real HID report descriptor (no public source prints it; the pretend panel only copies the sizes).
-- Whether `receiveFeatureReport(0)` returns the switch bytes, as it does on the multi panel.
 - The digit codes beyond 0-9, blank and the decimal point. On the multi panel, which shares this digit scheme, the
   real panel showed only the low hex digit of each byte (`0x13` showed `3`) and a byte ending in `E` was a minus on
   its bottom row only. Seen on the multi panel, not yet checked on the radio panel; the radio panel may differ

@@ -149,6 +149,7 @@ check('lab: Next steps byte "top active 1" d8 -> d9', s.b === 0xd9 && s.now.star
 await page.click(`${card2} .lab .describe`);
 s = await page.evaluate(() => document.querySelector('#panelList .card:nth-child(2) .lab .described').textContent);
 check('lab: Ask the panel lists the 22-byte feature report', /feature \(both ways\): report id 0, 22 bytes/.test(s), s.slice(0, 200));
+check('lab: pretend descriptor reads like the real panel (14x1 bits, 2 padding bits)', /bits 160-173: 14x1 bits, data, usages 0x00090001-0x0009000e/.test(s) && /bits 174-175: 1x2 bits, PADDING/.test(s), s.slice(0, 400));
 await page.screenshot({ path: `${out}/demo-lab.png`, fullPage: true });
 await page.click(`${card2} .lab .off`);
 await wait();
