@@ -12,6 +12,8 @@ dependencies, no build step.
 Works with the **Logitech G Flight Radio Panel** (formerly Saitek Pro Flight Radio Panel), USB id `06A3:0D05`.
 Not made, endorsed or supported by Logitech; the names are used only to say which hardware this talks to.
 
+**Live demo:** https://lewismoten.github.io/avioweave-radio-panel/ (Chrome or Edge; works without a panel too)
+
 > Status: 0.1.0. Built from published protocol notes and tested against pretend (mock) panels only. **Not yet
 > tested on real hardware** (see Tested hardware).
 
@@ -92,9 +94,11 @@ the panel's underside may differ; it still needs checking.
 ### Hands-on test (for whoever has the panel)
 
 1. Plug the panel straight into the computer (not a USB 3 hub). Quit any other program that drives it.
-2. In this folder run `python3 -m http.server 8000` and open `http://localhost:8000/` in Chrome.
+2. Open the live demo (https://lewismoten.github.io/avioweave-radio-panel/) in Chrome, or in this folder run
+   `python3 -m http.server 8000` and open `http://localhost:8000/`.
 3. Click **Connect panel**. Expected: the chooser lists the radio panel; pick it. A card "Radio panel “panel 1”"
-   appears and the panel's four windows go **blank** (old digits disappear).
+   appears. Note whether the card's picture already points both selectors at the right labels (the page asks the
+   panel where they are; see "Knowing the selectors right after connecting") or shows `?`.
 4. Turn the **top** selector one click and back. Expected: the card's picture points at the same label as the panel,
    and the top row shows two frequencies (e.g. COM1: `122.80` left, `118.00` right) **on the panel itself**, with
    the decimal point after the third digit.
@@ -109,8 +113,10 @@ the panel's underside may differ; it still needs checking.
 10. Click **Identify**. Expected: all twenty digits show `11111` for three seconds, then the radios come back.
 11. Reload the page. Expected: the panel reconnects with no click. Then click **Disconnect & forget**: the card goes
     away and the next Connect shows the chooser again.
-12. Report: anything that differed, plus (from the browser console) `demo.panels.panels[0].featureBytes` and a
-    few lines from the knob and button log.
+12. Open **Display lab** under the card, click **Ask the panel** and **Read back**, and copy both results. Then
+    try a few digit bytes in "Step one byte" (for example `13`, `D3`, `E0`, `FF` in "top active 1") and note
+    what the panel shows.
+13. Report: anything that differed, the Display lab results, and a few lines from the knob and button log.
 
 ## Try the demo
 
@@ -131,11 +137,45 @@ selector, dial the **standby** (right) number with the knob, and press ACT/STBY 
 | XPDR | left two digits (00-77) | right two digits (00-77) | swap |
 | DME | - | - | - (a pretend airplane flies past the NAV1 beacon at 120 knots) |
 
-A picture of each panel on the page mirrors its selectors, buttons and all four windows.
+(The panel's printed manual uses ACT/STBY in XPDR mode to choose which two digits the knobs set, hence the "XPDR
+DIGIT" label on the button. The demo keeps it simpler: the outer ring sets the left pair, the inner knob the right
+pair, and ACT/STBY swaps like on the other radios.)
 
-Without a panel the page shows a **pretend panel** you can click (selector labels, the ACT/STBY buttons, the left or
-right half of each outer ring and inner knob). Add `?mock=1` to the address for two pretend panels behind the
-Connect button (`&panels=4` for four): the same code path as real panels, with clickable pictures.
+A picture of each panel on the page mirrors its selectors, buttons and all four windows. It follows the real
+panel's layout (from product photos and the printed user manual): two identical rows; on the left of each row a
+small black selector knob with its seven labels in an arc on its left side (COM1 at the top, then COM2, NAV1,
+NAV2, ADF, DME, and XPDR at the bottom); then the ACTIVE and STANDBY windows side by side (the words ACTIVE and
+STANDBY are printed once, between the rows); then the silver double knob; and on the far right a white square
+ACT/STBY button with a double arrow, also labeled "XPDR DIGIT". The picture is not to scale.
+
+Every picture can be clicked or dragged: click a selector label or drag around the selector knob, click the left
+(turn left) or right (turn right) half of the outer ring or the inner knob, or drag around the knob (one click per
+20 degrees), and press ACT/STBY. On a real panel's picture this works the pretend radios directly (a web page
+can't move the real knobs); the real panel's own controls still win when you use them.
+
+**Display lab:** under each picture, "Display lab" lets you type any value into any of the 22 display bytes and send
+it, or step one byte through a range of values (by hand or once a second), so you can see what your own panel does.
+"All off" blanks every digit. In code that is `panel.sendRaw(bytes)` (22 bytes, kept on the panel until
+`panel.stopRaw()`). "What the panel accepts" lists every message the panel says it can send and receive (its HID
+report descriptor, from `HIDDevice.collections`, field by field), and "Read back" asks the panel for its feature
+report. The digit encoding is the least certain part of this library (see "Not confirmed yet"), which is why the
+lab exists. If you find something, please open an issue with the byte, the value and a photo.
+
+Without a panel the page shows a **pretend panel** you can click or drag. Add `?mock=1` to the address for two
+pretend panels behind the Connect button (`&panels=4` for four): the same code path as real panels.
+
+## Install
+
+The package name is **`@lewismoten/avioweave-radio-panel`**. It is plain ES modules with no build step, so you can
+also copy the `src/` folder into your project, or install straight from GitHub (it is not on the npm registry yet):
+
+```sh
+npm install github:lewismoten/avioweave-radio-panel
+```
+
+```js
+import { RadioPanels } from '@lewismoten/avioweave-radio-panel';
+```
 
 ## Connect, show digits, read the knobs
 
@@ -170,6 +210,8 @@ panels.reconnect();                                 // next visit: reopens allow
     `null` = blank. Text is lined up on the right. Too long or a letter is an error at once.
   - `setWindows({ topActive, topStandby, bottomActive, bottomStandby })`: any of the four at once
   - `clear()`, `identify(ms = 3000)` (shows the panel's number in every digit), `close()`, `forget()`
+  - `sendRaw(bytes)` / `stopRaw()`: for testers, send exactly these 22 bytes (kept until `stopRaw()`)
+  - `readSwitches()`: ask the panel where its selectors are (runs by itself in `open()`; see below)
   - `modes` (`{ top, bottom }`, each `null` until the panel first reports), `state`
     `{ top: { mode, swap }, bottom: { mode, swap } }`, `shown` (decoded from the last report the panel accepted,
     for on-page mirrors)
@@ -179,16 +221,19 @@ panels.reconnect();                                 // next visit: reopens allow
 - Calling `setRow()` every frame is fine: one report travels at a time, the newest values win, and a report
   identical to the last one is not sent again.
 - `createMockRadioPanels(n, opts)`: pretend panels for tests (`setMode(row, mode)`, `press(row)`, `release(row)`,
-  `swap(row)`, `turn(row, ring, steps)`, `raw`, `shown`, `reports`, `unplug`, `plugIn`; option
-  `singleReportKnobs` imitates the other knob reporting style described below).
+  `swap(row)`, `turn(row, ring, steps)`, `raw`, `shown`, `reports`, `unplug`, `plugIn`; options
+  `singleReportKnobs` imitates the other knob reporting style described below, `noReadBack` / `readBack` change
+  what the pretend panel answers to `readSwitches()`).
 - Pure helpers from `protocol.js`: `decodeInput`, `encodeWindow`, `decodeWindow`, `buildReport`, `decodeReport`.
 
-### The selectors are unknown until something moves
+### Knowing the selectors right after connecting
 
-The panel sends a report only when something changes, so right after connecting `panel.modes` is
-`{ top: null, bottom: null }`. Every report carries both selector positions, so the first touch of any control on
-the panel fixes both. The demo says "Turn each mode selector once". Whether a real panel sends one report when it is
-opened is not confirmed.
+The panel sends a report only when something changes. On the multi panel from the same family, asking the panel
+for its feature report (`receiveFeatureReport(0)`) answers with its switch bytes, so the page knows the selector
+straight away. That was seen on the multi panel, not yet checked on the radio panel. So `open()` asks, and trusts
+the answer only if it looks like switch bytes (exactly one position set for each row); then `modes` is known and
+`mode` events fire. Otherwise `panel.modes` stays `{ top: null, bottom: null }` until the first touch of any control
+(every report carries both selector positions), and the demo says "Turn each mode selector once".
 
 ### More than one panel
 
@@ -302,11 +347,14 @@ bytes as the panel's HID descriptor declares (22 per the sources).
 ### Not confirmed yet (needs the real panel)
 
 - That Chrome on macOS lists the panel in the WebHID chooser and accepts `sendFeatureReport(0, …)` with 22 bytes.
-- Whether the panel sends a report when it is opened (the library assumes not: `modes` stay `null` until a touch).
+- The panel's real HID report descriptor (no public source prints it; the pretend panel only copies the sizes).
+- Whether `receiveFeatureReport(0)` returns the switch bytes, as it does on the multi panel.
+- The digit codes beyond 0-9, blank and the decimal point. On the multi panel, which shares this digit scheme, the
+  real panel showed only the low hex digit of each byte (`0x13` showed `3`) and a byte ending in `E` was a minus on
+  its bottom row only. Seen on the multi panel, not yet checked on the radio panel; the radio panel may differ
+  because it uses the high hex digit (`0xD_`) for the decimal point.
 - The knob report style (above), each ring's direction, and the dash code.
 - The model label (J-U0010 per Logitech, JU0022 per iFixit).
-- The demo picture's layout (selector, ACTIVE, ACT/STBY, STANDBY, knob from left to right) is approximate and not
-  to scale; compare it with the real panel.
 
 ### Sources
 
@@ -322,7 +370,13 @@ was read. Read on 2026-12-27.
 - agentkyo, **SaitekBridge-MSFS2024** ([GitHub](https://github.com/agentkyo/SaitekBridge-MSFS2024), MIT):
   `docs/PROTOCOL.md` (same layout, stated as verified on real hardware by its author; the `118.25` example; the
   USB 3 hub note) and its README (how it maps each radio to the knobs). Its README says its author cross-checked
-  against other projects, including DCSFlightpanels (GPL); we read none of those projects.
+  against other projects; we read none of those projects.
+- Saitek, **Pro Flight Radio Panel user manual** (2009, for example the copy at
+  [manualzilla](https://manualzilla.com/doc/6303227/manual-pro-flight-radio-panel)): the layout (selector on the
+  left, windows, double knob and ACT/STBY button on the right, "XPDR DIGIT"), and that the outer ring makes whole
+  steps and the inner knob the decimals. Only facts were taken; no text or pictures were copied.
+- Product photo on [my737NG](https://my737ng.com/hardware/saitek/saitek-pro-flight-radio-panel), used only to
+  describe the layout in words and draw our own picture.
 - Logitech support, [Flight Radio Panel Technical Specifications](https://support.logi.com/hc/en-us/articles/360023462933)
   (model J-U0010, `VID_06A3&PID_0D05`, USB 2.0 full speed), and iFixit's device page (M/N JU0022).
 - Chrome for Developers, [Connecting to uncommon HID devices](https://developer.chrome.com/docs/capabilities/hid)
