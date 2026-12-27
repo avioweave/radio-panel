@@ -13,8 +13,9 @@ import { VENDOR_ID, PRODUCT_ID, INPUTS, MODES, REPORT_BYTES, decodeReport } from
 
 const event = (type, props) => Object.assign(new Event(type), props);
 
-// What Chrome would show in HIDDevice.collections for a 22-byte feature report with report id 0 (assumed: we have
-// not seen the real descriptor; the 22 bytes come from the sources).
+// What Chrome would show in HIDDevice.collections: 3 input bytes and a 22-byte feature report, report id 0. This is
+// a guess: no public source prints the radio panel's report descriptor, and it has not been read on a real panel
+// yet (the demo's Display lab can show it). Only the sizes come from the sources.
 const COLLECTIONS = [{
   usagePage: 0x0001, usage: 0x0000,
   inputReports: [{ reportId: 0, items: [{ reportSize: 8, reportCount: 3 }] }],
@@ -38,6 +39,12 @@ function makeMock(opts, index) {
     collections: opts.noDescriptor ? [] : COLLECTIONS,
     async open() { if (opts.failOpen) throw new DOMException('Failed to open the device.', 'NotAllowedError'); this.opened = true; },
     async close() { this.opened = false; },
+    // Like the multi panel (seen there, not yet checked on the radio panel): asking for feature report 0 answers with
+    // the 3 switch bytes. opts.noReadBack: no answer at all, opts.readBack: answer these bytes instead.
+    ...(opts.noReadBack ? {} : { async receiveFeatureReport() {
+      if (!this.opened) throw new DOMException('The device must be opened first.', 'InvalidStateError');
+      return new DataView(Uint8Array.from(opts.readBack || bytes).buffer);
+    } }),
     async sendFeatureReport(reportId, data) {
       if (!this.opened) throw new DOMException('The device must be opened first.', 'InvalidStateError');
       if (opts.failFeature) throw new DOMException('Failed to write the feature report.', 'NotAllowedError');
@@ -80,7 +87,7 @@ function makeMock(opts, index) {
 
 /**
  * n pretend panels behind one pretend navigator.hid.
- * opts: { failOpen, failFeature, noDescriptor, writeMs, singleReportKnobs }
+ * opts: { failOpen, failFeature, noDescriptor, noReadBack, readBack, writeMs, singleReportKnobs }
  */
 export function createMockRadioPanels(n = 1, opts = {}) {
   const mocks = Array.from({ length: n }, (_, i) => makeMock(opts, i));

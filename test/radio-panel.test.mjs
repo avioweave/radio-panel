@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  RadioPanels, createMockRadioPanels, INPUTS, MODES, REPORT_BYTES,
+  RadioPanels, RadioPanel, createMockRadioPanels, INPUTS, MODES, REPORT_BYTES,
   decodeInput, encodeWindow, decodeWindow, buildReport, decodeReport, toHex,
 } from '../src/index.js';
 import { createRadioStack, turnKnob, swap, step, displayFor } from '../demo/radios.js';
@@ -54,7 +54,7 @@ test('buildReport: 22 bytes, windows in the order top active, top standby, botto
 });
 
 test('panel: modes, swap buttons and knob rings become events', async () => {
-  const { bus, panels } = await setup();
+  const { bus, panels } = await setup(1, { noReadBack: true });   // a panel that can't say where its selectors are
   const p = await panels.connect();
   const mode = events(p, 'mode'), knob = events(p, 'knob'), sw = events(p, 'swap');
   assert.deepEqual(p.modes, { top: null, bottom: null }, 'unknown until the panel reports');
@@ -185,4 +185,37 @@ test('demo radio stack: realistic stepping and wrapping', () => {
   swap(r, 'DME'); turnKnob(r, 'DME', 'inner', 1); assert.equal(displayFor(r, 'DME')[1], '120', 'DME cannot be tuned');
   for (const m of MODES) for (const t of displayFor(r, m)) encodeWindow(t);   // every window fits the panel
   assert.deepEqual(displayFor(r, null), ['', '']);
+});
+
+test('open: reads both selectors without a touch; ignores answers that look wrong; falls back to null', async () => {
+  const bus = createMockRadioPanels(1);
+  bus.panels[0].setMode('top', 'ADF'); bus.panels[0].setMode('bottom', 'XPDR');   // moved while unplugged
+  const p = await new RadioPanels({ hid: bus.hid }).connect();
+  assert.deepEqual(p.modes, { top: 'ADF', bottom: 'XPDR' });
+  // stale knob bits in the answer must not count as clicks
+  const knobs = [];
+  const bus2 = createMockRadioPanels(1, { readBack: [0x01, 0x02, 0xff] });
+  const p2 = new RadioPanel(bus2.panels[0].hidDevice);              // listen before open() so no event is missed
+  p2.addEventListener('knob', (e) => knobs.push(e.detail));
+  await p2.open();
+  assert.deepEqual(p2.modes, { top: 'COM1', bottom: 'NAV1' }); assert.equal(knobs.length, 0);
+  for (const readBack of [[0x03, 0x02, 0], [0x01, 0x00, 0], [0x01]]) {   // two top bits / no bottom bit / too short
+    const b = createMockRadioPanels(1, { readBack });
+    assert.deepEqual((await new RadioPanels({ hid: b.hid }).connect()).modes, { top: null, bottom: null }, toHex(readBack));
+  }
+  const none = createMockRadioPanels(1, { noReadBack: true });
+  assert.deepEqual((await new RadioPanels({ hid: none.hid }).connect()).modes, { top: null, bottom: null });
+});
+
+test('sendRaw sends exact bytes until stopRaw, then the app output comes back', async () => {
+  const { bus, panels } = await setup();
+  const p = await panels.connect();
+  p.setRow('top', '118.00', '121.50'); await p.settled();
+  const raw = Array.from({ length: 22 }, (_, i) => i);
+  p.sendRaw(raw); await p.settled();
+  assert.equal(toHex(bus.panels[0].reports.at(-1).bytes), toHex(raw));
+  p.setRow('top', '119.00'); await p.settled();
+  assert.equal(toHex(bus.panels[0].reports.at(-1).bytes), toHex(raw), 'app updates wait while raw');
+  p.stopRaw(); await p.settled();
+  assert.equal(bus.panels[0].shown.topActive, '119.00');
 });

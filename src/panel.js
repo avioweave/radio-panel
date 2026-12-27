@@ -10,8 +10,9 @@
 //   'knob'    { row, ring: 'inner' | 'outer', delta: +1 clockwise | -1 }       one click of a knob ring
 //   'swap'    { row, pressed: true | false }                                    the ACT/STBY button
 //   'input'   { bytes, value, state }                                          every raw report (for testers)
+// Right after open() both rows' modes are known if the panel answered readSwitches(); otherwise null until a touch.
 //   'disconnect', 'log', 'error' { message }
-import { REPORT_BYTES, ROWS, decodeInput, inputValue, buildReport, decodeReport } from './protocol.js';
+import { REPORT_BYTES, ROWS, decodeInput, inputValue, buildReport, decodeReport, toHex } from './protocol.js';
 
 const RINGS = [['inner', 'innerCW', 'innerCCW'], ['outer', 'outerCW', 'outerCCW']];
 
@@ -51,12 +52,30 @@ export class RadioPanel extends EventTarget {
     this._log(`open: ${this.hidDevice.productName || 'radio panel'}, feature report ${this.featureBytes} bytes`);
     this.sent = null;
     this._flush();                             // blank all four windows, so old digits from another program go away
+    await this.readSwitches();                 // try to learn where both selectors point before anything is touched
     return this;
   }
 
-  // Note: the panel sends a report only when something changes, so right after opening both modes are null until
-  // something on the panel is touched (every report carries both selector positions). Whether a real panel sends
-  // one report when it is opened is not confirmed.
+  /**
+   * Ask the panel where its selectors are right now. The panel only sends input when something changes, so without
+   * this both modes stay null until the first touch. On the multi panel (same family) asking for feature report 0
+   * returns the switch bytes; that is seen on the multi panel, not yet checked on the radio panel. So the answer is
+   * only trusted when it looks like switch bytes (exactly one position set in EACH row); otherwise nothing changes.
+   * Returns the decoded state, or null when the browser or panel can't answer or the answer looks wrong.
+   */
+  async readSwitches() {
+    if (!this.hidDevice.receiveFeatureReport) return null;
+    let u8;
+    try {
+      const v = await this.hidDevice.receiveFeatureReport(0);
+      u8 = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice(0, 3);
+    } catch (e) { this._log(`could not read the selectors on open (${e.message})`); return null; }
+    const d = u8.length === 3 ? decodeInput(u8) : null;
+    if (!d?.top.mode || !d?.bottom.mode) { this._log(`selector read on open looked wrong (${toHex(u8)}), ignored`); return null; }
+    u8[2] = 0;                                 // knob bits are pulses: a stale one must not count as a click
+    if (!this.prev) this.handleReport(u8);     // a real report that arrived meanwhile is newer: keep it
+    return decodeInput(u8);
+  }
 
   // ---------------------------------------------------------------- input
   handleReport(bytes) {
@@ -102,6 +121,20 @@ export class RadioPanel extends EventTarget {
   }
   /** Blank all four windows. */
   clear() { const t = this._target(); for (const k of Object.keys(t)) delete t[k]; this._flush(); }
+  /**
+   * For testers: send these exact 22 bytes (top active 0-4, top standby 5-9, bottom active 10-14, bottom standby
+   * 15-19, unused 20-21) and keep sending them instead of what setRow()/setWindows() ask for, until stopRaw().
+   * Values the sources don't describe are allowed here on purpose, so you can see what your own panel does with
+   * them. Nothing is known to be unsafe, but nothing is promised either.
+   */
+  sendRaw(bytes) {
+    const raw = new Uint8Array(REPORT_BYTES);
+    raw.set(Array.from(bytes, (b) => Math.max(0, Math.min(255, Number(b) | 0))).slice(0, REPORT_BYTES));
+    this.raw = raw;
+    this._flush();
+  }
+  /** Go back to showing what setRow()/setWindows() asked for. */
+  stopRaw() { this.raw = null; this.sent = null; this._flush(); }
   // While identify() shows the panel number, app updates are kept aside and shown when it ends.
   _target() { return this._identifyTimer ? this._keep : this.output; }
   /** What the panel shows right now (decoded from the last bytes it accepted), e.g. for an on-page mirror. */
@@ -121,7 +154,7 @@ export class RadioPanel extends EventTarget {
   // matches the last one sent is skipped, so apps can call setRow() every frame for free.
   async _flush() {
     if (this.sending || !this.connected) return;
-    const report = buildReport(this.output);
+    const report = this.raw ? this.raw.slice() : buildReport(this.output);
     if (this.sent && report.every((b, i) => b === this.sent[i])) return;
     this.sending = true;
     try {
