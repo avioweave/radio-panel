@@ -1,30 +1,35 @@
 // picture.js - a simple 2D picture of the radio panel (not to scale) that mirrors what the library reports and
 // what the panel was last sent: both selectors, the ACT/STBY buttons while held, and all four 5-digit windows.
-// hitTest() turns a click on the picture into a control, so the demo can drive pretend panels with the mouse.
+// hitTest() turns a click on the picture into a control, so the demo can drive panels with the mouse.
 //
-// Each of the two rows, left to right: mode selector, ACTIVE window, ACT/STBY button, STANDBY window, and the
-// concentric tuning knob (a big outer ring around a small inner knob).
+// Layout, from public product photos and the printed user manual: two identical rows. Each row, left to right:
+//   - a small black mode selector knob, its seven labels in an arc on its LEFT side: COM1 at the top, then COM2,
+//     NAV1, NAV2, ADF, DME, and XPDR at the bottom;
+//   - the ACTIVE window and the STANDBY window, side by side (the words ACTIVE and STANDBY are printed once, in the
+//     strip between the two rows);
+//   - a silver concentric tuning knob: a big outer ring around a small inner knob;
+//   - a white square ACT/STBY push button with a double arrow (the manual also labels it "XPDR DIGIT").
 export const PICTURE_W = 900, PICTURE_H = 330;
 
-const MODES = ['COM1', 'COM2', 'NAV1', 'NAV2', 'ADF', 'DME', 'XPDR'];
-const ROW_Y = { top: 15, bottom: 170 };              // top edge of each row
-const RED = '#ff4a2f', RED_OFF = '#200d0b';      // lit / unlit segment (unlit kept faint, like real LEDs)
-const SELECTOR = { x: 90, dy: 75, r: 26, labelR: 56 };
-// Label angles in degrees (screen coordinates, 270 = straight up): clockwise from lower left.
-const MODE_ANGLES = { COM1: 135, COM2: 180, NAV1: 225, NAV2: 270, ADF: 315, DME: 0, XPDR: 45 };
-const ACTIVE = { x: 185, dy: 38, w: 232, h: 76 };
-const SWAP = { x: 430, dy: 53, w: 52, h: 44 };
-const STANDBY = { x: 495, dy: 38, w: 232, h: 76 };
-const KNOB = { x: 820, dy: 75, outer: 56, inner: 30 };
+const ROW_Y = { top: 82, bottom: 248 };                // vertical middle of each row
+const RED = '#ff4a2f', RED_OFF = '#200d0b';          // lit / unlit segment (unlit kept faint, like real LEDs)
+const SELECTOR = { x: 104, r: 20, labelR: 56 };
+// Label angles in degrees (screen coordinates: 0 = right, 90 = down, 270 = straight up), an arc on the left side.
+const MODE_ANGLES = { COM1: 298, COM2: 256, NAV1: 222, NAV2: 188, ADF: 154, DME: 120, XPDR: 82 };
+const ACTIVE = { x: 178, w: 240, h: 76 };
+const STANDBY = { x: 436, w: 240, h: 76 };
+const KNOB = { x: 752, outer: 50, inner: 27 };
+const SWAP = { x: 822, w: 62, h: 58 };
 
-const at = (row, deg, r) => [SELECTOR.x + Math.cos(deg * Math.PI / 180) * r, ROW_Y[row] + SELECTOR.dy + Math.sin(deg * Math.PI / 180) * r];
-const box = (b, row) => ({ x: b.x, y: ROW_Y[row] + b.dy, w: b.w, h: b.h });
+const at = (row, deg, r) => [SELECTOR.x + Math.cos(deg * Math.PI / 180) * r, ROW_Y[row] + Math.sin(deg * Math.PI / 180) * r];
+const box = (b, row) => ({ x: b.x, y: ROW_Y[row] - b.h / 2, w: b.w, h: b.h });
 const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
 /**
  * Draw the panel.
- * view: { state: panel.state ({ top: { mode, swap }, bottom: { mode, swap } }),
- *         shown: { topActive, topStandby, bottomActive, bottomStandby } | null }
+ * view: { state: { top: { mode, swap }, bottom: { mode, swap } },
+ *         shown: { topActive, topStandby, bottomActive, bottomStandby } | null,
+ *         raw: the 22 bytes sent from the display lab, or null (then each digit's byte is printed under it) }
  */
 export function drawPicture(ctx, view) {
   const st = view.state || { top: {}, bottom: {} };
@@ -33,45 +38,63 @@ export function drawPicture(ctx, view) {
   ctx.fillStyle = '#16191d'; roundRect(ctx, 0, 0, PICTURE_W, PICTURE_H, 18); ctx.fill();
   ctx.strokeStyle = '#3a4048'; ctx.lineWidth = 2; ctx.stroke();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.strokeStyle = '#2b3036'; ctx.beginPath(); ctx.moveTo(20, 165); ctx.lineTo(PICTURE_W - 20, 165); ctx.stroke();
+  // ACTIVE and STANDBY are printed once, in the strip between the rows
+  const mid = (ROW_Y.top + ROW_Y.bottom) / 2;
+  ctx.fillStyle = '#c9d1d9'; ctx.font = '700 12px system-ui, sans-serif';
+  ctx.fillText('ACTIVE', ACTIVE.x + ACTIVE.w / 2, mid); ctx.fillText('STANDBY', STANDBY.x + STANDBY.w / 2, mid);
 
   for (const row of ['top', 'bottom']) {
     const y0 = ROW_Y[row], mode = st[row]?.mode;
-    // mode selector: seven labels around the knob, the pointer aims at the reported position
+    // mode selector: seven labels on the left, the pointer aims at the reported position
     for (const [m, deg] of Object.entries(MODE_ANGLES)) {
       const [x, y] = at(row, deg, SELECTOR.labelR);
       ctx.fillStyle = mode === m ? '#ffd166' : '#8b949e';
-      ctx.font = `${mode === m ? 700 : 500} 12px system-ui, sans-serif`;
+      ctx.font = `${mode === m ? 700 : 500} 11px system-ui, sans-serif`;
       ctx.fillText(m, x, y);
     }
-    disc(ctx, SELECTOR.x, y0 + SELECTOR.dy, SELECTOR.r, '#2b3036');
+    disc(ctx, SELECTOR.x, y0, SELECTOR.r, '#0b0c0e');
+    ctx.strokeStyle = '#3a4048'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SELECTOR.x, y0, SELECTOR.r, 0, Math.PI * 2); ctx.stroke();
     if (mode) {
-      const [px, py] = at(row, MODE_ANGLES[mode], SELECTOR.r - 5);
-      ctx.strokeStyle = '#f0f0f0'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(SELECTOR.x, y0 + SELECTOR.dy); ctx.lineTo(px, py); ctx.stroke();
-    } else { ctx.fillStyle = '#8b949e'; ctx.font = '12px system-ui'; ctx.fillText('?', SELECTOR.x, y0 + SELECTOR.dy); }
+      const [px, py] = at(row, MODE_ANGLES[mode], SELECTOR.r - 3);
+      ctx.strokeStyle = '#f0f0f0'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(SELECTOR.x, y0); ctx.lineTo(px, py); ctx.stroke();
+    } else { ctx.fillStyle = '#8b949e'; ctx.font = '12px system-ui'; ctx.fillText('?', SELECTOR.x, y0); }
 
     // the two windows
-    windowBox(ctx, box(ACTIVE, row), 'ACTIVE', shown[row + 'Active'] ?? '');
-    windowBox(ctx, box(STANDBY, row), 'STANDBY', shown[row + 'Standby'] ?? '');
+    windowBox(ctx, box(ACTIVE, row), shown[row + 'Active'] ?? '', view.raw?.slice(row === 'top' ? 0 : 10, row === 'top' ? 5 : 15));
+    windowBox(ctx, box(STANDBY, row), shown[row + 'Standby'] ?? '', view.raw?.slice(row === 'top' ? 5 : 15, row === 'top' ? 10 : 20));
 
-    // ACT/STBY button (lighter while held)
+    // silver concentric tuning knob: outer ring (big steps) around the inner knob (small steps); left half = turn left
+    disc(ctx, KNOB.x, y0, KNOB.outer, '#8a9098');
+    disc(ctx, KNOB.x, y0, KNOB.outer - 6, '#a9afb6');
+    disc(ctx, KNOB.x, y0, KNOB.inner, '#e4e6e9');
+    ctx.fillStyle = '#1b1f24'; ctx.font = '700 15px system-ui';
+    ctx.fillText('↺', KNOB.x - 38, y0); ctx.fillText('↻', KNOB.x + 38, y0);
+    ctx.font = '700 13px system-ui'; ctx.fillText('↺', KNOB.x - 13, y0); ctx.fillText('↻', KNOB.x + 13, y0);
+    ctx.fillStyle = '#c9d1d9'; ctx.font = '700 13px system-ui'; ctx.fillText('+', KNOB.x - 44, y0 - 46);   // printed on the panel
+
+    // ACT/STBY: a white square button (darker while held)
     const b = box(SWAP, row);
-    ctx.fillStyle = st[row]?.swap ? '#59616b' : '#2b3036'; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
-    ctx.fillStyle = '#e6edf3'; ctx.font = '700 18px system-ui'; ctx.fillText('⇄', b.x + b.w / 2, b.y + b.h / 2);
-    ctx.fillStyle = '#8b949e'; ctx.font = '600 10px system-ui'; ctx.fillText('ACT/STBY', b.x + b.w / 2, b.y - 9);
-
-    // concentric tuning knob: outer ring (coarse) around the inner knob (fine); left half = turn left
-    const ky = y0 + KNOB.dy;
-    disc(ctx, KNOB.x, ky, KNOB.outer, '#2b3036');
-    disc(ctx, KNOB.x, ky, KNOB.inner, '#454c55');
-    ctx.fillStyle = '#c9d1d9'; ctx.font = '600 15px system-ui';
-    ctx.fillText('↺', KNOB.x - 43, ky); ctx.fillText('↻', KNOB.x + 43, ky);
-    ctx.font = '600 13px system-ui'; ctx.fillText('↺', KNOB.x - 14, ky); ctx.fillText('↻', KNOB.x + 14, ky);
-    ctx.fillStyle = '#8b949e'; ctx.font = '600 9px system-ui';
-    ctx.fillText('OUTER', KNOB.x, ky - 44); ctx.fillText('INNER', KNOB.x, ky - 19);
+    ctx.fillStyle = '#c9d1d9'; ctx.font = '700 10px system-ui'; ctx.fillText('ACT/STBY', b.x + b.w / 2, b.y - 9);
+    ctx.fillStyle = st[row]?.swap ? '#a3a8ae' : '#f2f2f2'; roundRect(ctx, b.x, b.y, b.w, b.h, 5); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.font = '700 22px system-ui'; ctx.fillText('⟷', b.x + b.w / 2, b.y + 22);
+    ctx.font = '700 8px system-ui'; ctx.fillText('XPDR', b.x + b.w / 2, b.y + 40); ctx.fillText('DIGIT', b.x + b.w / 2, b.y + 49);
   }
   ctx.restore();
+}
+
+// Shapes the demo needs for dragging.
+export const GEOMETRY = { selector: SELECTOR, knob: KNOB, rowY: ROW_Y };
+
+/** The selector position nearest to the angle of a point around that row's selector. */
+export function nearestMode(row, x, y) {
+  const deg = (Math.atan2(y - ROW_Y[row], x - SELECTOR.x) * 180 / Math.PI + 360) % 360;
+  let best = null, bestD = Infinity;
+  for (const [mode, d] of Object.entries(MODE_ANGLES)) {
+    const diff = Math.abs(((deg - d + 540) % 360) - 180);
+    if (diff < bestD) { bestD = diff; best = mode; }
+  }
+  return best;
 }
 
 /** What a click at picture coordinates (x, y) would operate, or null. */
@@ -79,10 +102,11 @@ export function hitTest(x, y) {
   for (const row of ['top', 'bottom']) {
     for (const [mode, deg] of Object.entries(MODE_ANGLES)) {
       const [lx, ly] = at(row, deg, SELECTOR.labelR);
-      if (Math.hypot(x - lx, y - ly) < 17) return { kind: 'mode', row, mode };
+      if (Math.hypot(x - lx, y - ly) < 15) return { kind: 'mode', row, mode };
     }
+    if (Math.hypot(x - SELECTOR.x, y - ROW_Y[row]) <= SELECTOR.r + 6) return { kind: 'selector', row };
     if (inBox(box(SWAP, row), x, y)) return { kind: 'swap', row };
-    const d = Math.hypot(x - KNOB.x, y - (ROW_Y[row] + KNOB.dy));
+    const d = Math.hypot(x - KNOB.x, y - ROW_Y[row]);
     if (d <= KNOB.outer) return { kind: 'knob', row, ring: d <= KNOB.inner ? 'inner' : 'outer', delta: x < KNOB.x ? -1 : 1 };
   }
   return null;
@@ -93,10 +117,11 @@ export function hitTest(x, y) {
 export function controlPoint(kind, row, name) {
   const y0 = ROW_Y[row];
   if (kind === 'mode') return at(row, MODE_ANGLES[name], SELECTOR.labelR);
+  if (kind === 'selector') return [SELECTOR.x, y0];
   if (kind === 'swap') { const b = box(SWAP, row); return [b.x + b.w / 2, b.y + b.h / 2]; }
   if (kind === 'knob') {
     const r = name.startsWith('outer') ? (KNOB.outer + KNOB.inner) / 2 : KNOB.inner / 2;
-    return [KNOB.x + (name.endsWith('-') ? -r : r), y0 + KNOB.dy];
+    return [KNOB.x + (name.endsWith('-') ? -r : r), y0];
   }
   return null;
 }
@@ -104,7 +129,7 @@ export function controlPoint(kind, row, name) {
 /** Where digit `i` (0-4) of a window sits, for tests that read pixels: { x, y, w, h, dot: [x, y] }. */
 export function digitBox(row, which, i) {
   const b = box(which === 'standby' ? STANDBY : ACTIVE, row);
-  const x = b.x + 16 + i * 44, y = b.y + 12;
+  const x = b.x + 18 + i * 44, y = b.y + 10;
   return { x, y, w: 28, h: 52, dot: [x + 34, y + 49] };
 }
 
@@ -113,14 +138,19 @@ export function digitBox(row, which, i) {
 // f top left, g middle.
 const SEGMENTS = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
 
-function windowBox(ctx, b, label, text) {
-  ctx.fillStyle = '#8b949e'; ctx.font = '600 10px system-ui'; ctx.fillText(label, b.x + b.w / 2, b.y - 9);
+function windowBox(ctx, b, text, raw) {
+  ctx.strokeStyle = '#59616b'; ctx.lineWidth = 1.5; roundRect(ctx, b.x - 4, b.y - 4, b.w + 8, b.h + 8, 8); ctx.stroke();
   ctx.fillStyle = '#050505'; roundRect(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
   // split "118.02" into five cells, each with its own decimal point
   const cells = [];
   for (const c of text) { if (c === '.' && cells.length) cells[cells.length - 1].dot = true; else cells.push({ ch: c, dot: false }); }
   while (cells.length < 5) cells.unshift({ ch: ' ', dot: false });
-  cells.slice(-5).forEach((cell, i) => digit(ctx, cell, b.x + 16 + i * 44, b.y + 12));
+  cells.slice(-5).forEach((cell, i) => {
+    const x = b.x + 18 + i * 44;
+    digit(ctx, cell, x, b.y + 10);
+    // display lab: the byte sent to this digit, in hex, under it
+    if (raw) { ctx.fillStyle = '#ffd166'; ctx.font = '600 10px ui-monospace, monospace'; ctx.fillText(raw[i].toString(16).padStart(2, '0'), x + 14, b.y + b.h - 6); }
+  });
 }
 
 function digit(ctx, { ch, dot }, x, y) {

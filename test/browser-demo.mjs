@@ -72,6 +72,26 @@ await click('#preview', 'knob', 'top', 'inner-', 1);
 await wait();
 s = await page.evaluate(() => demo.preview.shown);
 check('top row on NAV2: 108.20 / 115.75 (50 kHz step)', s.topActive === '108.20' && s.topStandby === '115.75', JSON.stringify(s));
+// drag: the top outer ring a quarter turn clockwise (1 click on press + 4 more, one per 20 degrees)
+async function drag(selector, from, to, path) {
+  const pts = [];
+  for (const [kind, row, name, dx, dy] of path) {
+    const [x, y] = await point(selector, kind, row, name);
+    pts.push([x + dx, y + dy]);
+  }
+  await page.mouse.move(...pts[0]); await page.mouse.down();
+  for (const pt of pts.slice(1)) await page.mouse.move(...pt, { steps: 3 });
+  await page.mouse.up();
+}
+const scale = await page.evaluate(async () => { const { PICTURE_W } = await import('./demo/picture.js'); return document.querySelector('#preview').getBoundingClientRect().width / PICTURE_W; });
+const arc = Array.from({ length: 11 }, (_, i) => { const a = i * 9 * Math.PI / 180, r = 38.5; return ['knob', 'top', 'outer+', (Math.cos(a) * r - r) * scale, Math.sin(a) * r * scale]; });
+await drag('#preview', null, null, arc);
+// drag the bottom selector from its knob to the COM2 label
+await drag('#preview', null, null, [['selector', 'bottom', null, 0, 0], ['mode', 'bottom', 'ADF', 0, 0], ['mode', 'bottom', 'COM2', 0, 0]]);
+await wait();
+s = await page.evaluate(() => demo.preview.shown);
+check('dragging the outer ring a quarter turn: NAV2 115.75 -> 110.75 (5 MHz, wraps at 117)', s.topStandby === '110.75', JSON.stringify(s));
+check('dragging the bottom selector to COM2 shows COM2', s.bottomActive === '124.35' && s.bottomStandby === '121.90', JSON.stringify(s));
 await page.screenshot({ path: `${out}/demo-preview.png`, fullPage: true });
 
 // ---- 2. ?mock=1: two pretend panels through Connect, sharing one radio stack
@@ -84,7 +104,7 @@ check('preview hidden once panels are connected', await page.evaluate(() => docu
 const c1 = '#panelList .card:nth-child(1) canvas', c2 = '#panelList .card:nth-child(2) canvas';
 await wait();
 s = await page.evaluate(() => demo.panels.panels.map((p) => ({ modes: p.modes, shown: p.shown })));
-check('selectors unknown until touched: displays blank', s.every((p) => p.modes.top === null && p.shown?.topActive === '     '), JSON.stringify(s));
+check('selectors read on connect: COM1 over NAV1 without a touch', s.every((p) => p.modes.top === 'COM1' && p.modes.bottom === 'NAV1' && p.shown?.topActive === '122.80' && p.shown?.bottomActive === '110.50'), JSON.stringify(s));
 await click(c1, 'mode', 'top', 'COM2');
 await click(c1, 'knob', 'top', 'outer-', 1);              // 121.900 -> 120.900
 await click(c2, 'mode', 'top', 'ADF');
@@ -95,7 +115,7 @@ await click(c2, 'mode', 'bottom', 'DME');
 await click(c2, 'mode', 'bottom', 'COM2');                 // panel 2 bottom row also on COM2: same radio
 await wait(400);
 s = await page.evaluate(() => ({ mock: demo.bus.panels.map((m) => m.shown), shown: demo.panels.panels.map((p) => p.shown), modes: demo.panels.panels.map((p) => p.modes) }));
-check('panel 1: top COM2, bottom NAV1 (reported with the first touch)', s.modes[0].top === 'COM2' && s.modes[0].bottom === 'NAV1', JSON.stringify(s.modes));
+check('panel 1: top COM2, bottom NAV1', s.modes[0].top === 'COM2' && s.modes[0].bottom === 'NAV1', JSON.stringify(s.modes));
 check('panel 1 shows COM2 124.35 / 120.90', s.mock[0].topActive === '124.35' && s.mock[0].topStandby === '120.90', JSON.stringify(s.mock[0]));
 check('panel 2 ADF swapped: active " 1445", standby "  362"', s.mock[1].topActive === ' 1445' && s.mock[1].topStandby === '  362', JSON.stringify(s.mock[1]));
 check('panel 2 bottom shows the same COM2 as panel 1', s.mock[1].bottomActive === '124.35' && s.mock[1].bottomStandby === '120.90', JSON.stringify(s.mock[1]));
@@ -108,10 +128,57 @@ await page.click('#panelList .card:nth-child(2) .identify');
 await wait();
 s = await page.evaluate(() => demo.bus.panels[1].shown);
 check('Identify shows "22222" in every window', Object.values(s).every((t) => t === '22222'), JSON.stringify(s));
+await wait(3000);                                           // Identify lasts 3 seconds
+// display lab on panel 2: send raw bytes, step one, all off, back to radios, describe
+const card2 = '#panelList .card:nth-child(2)';
+await page.click(`${card2} .lab summary`);
+await page.fill(`${card2} .lab .byterow.g0 label:nth-of-type(1) input`, 'd8');
+await page.click(`${card2} .lab .send`);
+await wait();
+s = await page.evaluate(() => Array.from(demo.bus.panels[1].reports.at(-1).bytes));
+check('lab: Send puts the typed bytes on the panel (d8 then blanks)', s.length === 22 && s[0] === 0xd8 && s[1] === 0x0f && s[21] === 0, JSON.stringify(s));
+await page.click(`${card2} .lab .next`);
+await wait();
+s = await page.evaluate(() => ({ b: demo.bus.panels[1].reports.at(-1).bytes[0], now: document.querySelector('#panelList .card:nth-child(2) .lab .now').textContent }));
+check('lab: Next steps byte "top active 1" d8 -> d9', s.b === 0xd9 && s.now.startsWith('top active 1 = d9'), JSON.stringify(s));
+await page.click(`${card2} .lab .describe`);
+s = await page.evaluate(() => document.querySelector('#panelList .card:nth-child(2) .lab .described').textContent);
+check('lab: Ask the panel lists the 22-byte feature report', /feature \(both ways\): report id 0, 22 bytes/.test(s), s.slice(0, 200));
+await page.screenshot({ path: `${out}/demo-lab.png`, fullPage: true });
+await page.click(`${card2} .lab .off`);
+await wait();
+s = await page.evaluate(() => Array.from(demo.bus.panels[1].reports.at(-1).bytes));
+check('lab: All off blanks every digit', s.slice(0, 20).every((b) => b === 0x0f) && s[20] === 0 && s[21] === 0, JSON.stringify(s));
+await page.click(`${card2} .lab .stop`);
+await wait();
+s = await page.evaluate(() => demo.bus.panels[1].shown);
+check('lab: Back to radios restores the windows', s.topActive === ' 1445', JSON.stringify(s));
+await page.click(`${card2} .lab summary`);
 await page.screenshot({ path: `${out}/demo-mock.png`, fullPage: true });
+
+// a panel that is not pretend (stands in for real hardware): its picture works the radios directly, and the
+// panel's own controls still win
+await page.evaluate(async () => {
+  const { createMockRadioPanels } = await import('./src/index.js');
+  window.other = createMockRadioPanels(1);
+  await demo.panels._open(window.other.panels[0].hidDevice);
+});
+await wait();
+const c3 = '#panelList .card:nth-child(3) canvas';
+check('a non-pretend panel gets a card without "(pretend)"', await page.evaluate(() => !/pretend/.test(document.querySelector('#panelList .card:nth-child(3) h3').textContent)));
+await click(c3, 'mode', 'top', 'NAV2');
+await click(c3, 'knob', 'top', 'inner+', 2);              // 115.80 -> 115.90
+await click(c3, 'swap', 'top');
+await wait(400);
+s = await page.evaluate(() => ({ nav2: demo.radios.NAV2, shown: window.other.panels[0].shown, log: [...document.querySelectorAll('#log li')].slice(0, 6).map((l) => l.textContent) }));
+check('on-screen clicks on that picture: top row NAV2, tuned and swapped (108.20 <-> 115.90)', s.nav2.active === 115900 && s.shown.topActive === '115.90' && s.shown.topStandby === '108.20', JSON.stringify(s));
+await page.evaluate(() => window.other.panels[0].setMode('top', 'XPDR'));
+await wait();
+s = await page.evaluate(() => window.other.panels[0].shown);
+check('the panel\'s own selector overrides the on-screen one', s.topActive === ' 1200', JSON.stringify(s));
 await page.click('#panelList .card:nth-child(1) .forget');
 await wait();
-check('Disconnect & forget removes the card', await page.evaluate(() => document.querySelectorAll('#panelList .card').length === 1));
+check('Disconnect & forget removes the card', await page.evaluate(() => document.querySelectorAll('#panelList .card').length === 2));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 console.log(`\nbrowser demo: ${pass} passed, ${fail} failed`);
