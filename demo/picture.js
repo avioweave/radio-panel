@@ -9,7 +9,7 @@
 //     strip between the two rows);
 //   - a silver concentric tuning knob: a big outer ring around a small inner knob;
 //   - a white square ACT/STBY push button with a double arrow (the manual also labels it "XPDR DIGIT").
-export const PICTURE_W = 900, PICTURE_H = 330;
+export const PICTURE_W = 930, PICTURE_H = 330;
 
 const ROW_Y = { top: 82, bottom: 248 };                // vertical middle of each row
 const RED = '#ff4a2f', RED_OFF = '#200d0b';          // lit / unlit segment (unlit kept faint, like real LEDs)
@@ -18,8 +18,11 @@ const SELECTOR = { x: 104, r: 20, labelR: 56 };
 const MODE_ANGLES = { COM1: 298, COM2: 256, NAV1: 222, NAV2: 188, ADF: 154, DME: 120, XPDR: 82 };
 const ACTIVE = { x: 178, w: 240, h: 76 };
 const STANDBY = { x: 436, w: 240, h: 76 };
-const KNOB = { x: 752, outer: 50, inner: 27 };
-const SWAP = { x: 822, w: 62, h: 58 };
+const KNOB = { x: 784, outer: 50, inner: 27 };
+const SWAP = { x: 854, w: 62, h: 58 };
+// The guide that shows which window the knob changes: the standby window gets a colored outline, a line runs from it
+// to an arc beside the knob, and the arc has + at the clockwise (upper) end and - at the lower end.
+const TUNE = { r: 64, from: 145, to: 215, color: '#4cc9f0' };
 
 const at = (row, deg, r) => [SELECTOR.x + Math.cos(deg * Math.PI / 180) * r, ROW_Y[row] + Math.sin(deg * Math.PI / 180) * r];
 const box = (b, row) => ({ x: b.x, y: ROW_Y[row] - b.h / 2, w: b.w, h: b.h });
@@ -29,7 +32,9 @@ const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + 
  * Draw the panel.
  * view: { state: { top: { mode, swap }, bottom: { mode, swap } },
  *         shown: { topActive, topStandby, bottomActive, bottomStandby } | null,
- *         raw: the 22 bytes sent from the display lab, or null (then each digit's byte is printed under it) }
+ *         raw: the 22 bytes sent from the display lab, or null (then each digit's byte is printed under it),
+ *         steps: { top, bottom }, each { outer, inner } words for what one knob click does, or null when the knob
+ *                does nothing in that position (see knobSteps in radios.js) }
  */
 export function drawPicture(ctx, view) {
   const st = view.state || { top: {}, bottom: {} };
@@ -71,7 +76,7 @@ export function drawPicture(ctx, view) {
     ctx.fillStyle = '#1b1f24'; ctx.font = '700 15px system-ui';
     ctx.fillText('↺', KNOB.x - 38, y0); ctx.fillText('↻', KNOB.x + 38, y0);
     ctx.font = '700 13px system-ui'; ctx.fillText('↺', KNOB.x - 13, y0); ctx.fillText('↻', KNOB.x + 13, y0);
-    ctx.fillStyle = '#c9d1d9'; ctx.font = '700 13px system-ui'; ctx.fillText('+', KNOB.x - 44, y0 - 46);   // printed on the panel
+    if (mode && !view.raw) tuningGuide(ctx, row, view.steps?.[row] ?? null);
 
     // ACT/STBY: a white square button (darker while held)
     const b = box(SWAP, row);
@@ -81,6 +86,27 @@ export function drawPicture(ctx, view) {
     ctx.font = '700 8px system-ui'; ctx.fillText('XPDR', b.x + b.w / 2, b.y + 40); ctx.fillText('DIGIT', b.x + b.w / 2, b.y + 49);
   }
   ctx.restore();
+}
+
+// Which window the knob changes and what a click does. Skipped in the display lab (raw bytes, no radios) and
+// before the selector position is known.
+function tuningGuide(ctx, row, steps) {
+  const y0 = ROW_Y[row], rad = (d) => d * Math.PI / 180;
+  const below = row === 'top';                                     // words go in the strip between the rows
+  const ty = below ? y0 + KNOB.outer + 13 : y0 - KNOB.outer - 13;
+  ctx.font = '600 10px system-ui, sans-serif';
+  if (!steps) { ctx.fillStyle = '#8b949e'; ctx.fillText('read only: the knob does nothing here', KNOB.x - 20, ty); return; }
+  const b = box(STANDBY, row);
+  ctx.strokeStyle = TUNE.color; ctx.lineWidth = 2;
+  roundRect(ctx, b.x - 4, b.y - 4, b.w + 8, b.h + 8, 8); ctx.stroke();                     // the window it changes
+  ctx.beginPath(); ctx.moveTo(b.x + b.w + 4, y0); ctx.lineTo(KNOB.x - TUNE.r, y0); ctx.stroke();   // line to the knob
+  ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(KNOB.x, y0, TUNE.r, rad(TUNE.from), rad(TUNE.to)); ctx.stroke();
+  const end = (deg, r) => [KNOB.x + Math.cos(rad(deg)) * r, y0 + Math.sin(rad(deg)) * r];
+  ctx.fillStyle = TUNE.color; ctx.font = '700 15px system-ui, sans-serif';
+  ctx.fillText('+', ...end(TUNE.to + 9, TUNE.r));                  // clockwise end, above
+  ctx.fillText('−', ...end(TUNE.from - 9, TUNE.r));                // other end, below
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.fillText(`outer ${steps.outer} · inner ${steps.inner}`, KNOB.x - 20, ty);
 }
 
 // Shapes the demo needs for dragging.
@@ -118,6 +144,7 @@ export function controlPoint(kind, row, name) {
   const y0 = ROW_Y[row];
   if (kind === 'mode') return at(row, MODE_ANGLES[name], SELECTOR.labelR);
   if (kind === 'selector') return [SELECTOR.x, y0];
+  if (kind === 'tune') return [KNOB.x - TUNE.r, y0];               // middle of the tuning guide's arc
   if (kind === 'swap') { const b = box(SWAP, row); return [b.x + b.w / 2, b.y + b.h / 2]; }
   if (kind === 'knob') {
     const r = name.startsWith('outer') ? (KNOB.outer + KNOB.inner) / 2 : KNOB.inner / 2;

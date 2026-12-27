@@ -47,6 +47,9 @@ check('Connect shown (Chromium has WebHID on localhost)', ui.connect);
 await wait();
 let s = await page.evaluate(() => demo.preview.shown);
 check('preview starts on COM1 over NAV1', s?.topActive === '122.80' && s?.topStandby === '118.00' && s?.bottomActive === '110.50' && s?.bottomStandby === '113.90', JSON.stringify(s));
+const tunePt = (row) => page.evaluate(async (r) => (await import('./demo/picture.js')).controlPoint('tune', r), row);
+let px = await pixel('#preview', ...(await tunePt('top')));
+check('tuning guide: arc drawn beside the top knob on COM1', px[2] > 180 && px[0] < 140, JSON.stringify(px));
 await click('#preview', 'knob', 'top', 'outer+', 2);      // 118 -> 120 MHz
 await click('#preview', 'knob', 'top', 'inner+', 3);      // .000 -> .075
 await wait();
@@ -123,6 +126,8 @@ check('each page mirror = its panel\'s received bytes', JSON.stringify(s.shown) 
 await click(c2, 'mode', 'bottom', 'DME');
 await wait();
 s = await page.evaluate(() => ({ shown: demo.bus.panels[1].shown, d: demo.radios.DME }));
+px = await pixel(c2, ...(await tunePt('bottom')));
+check('tuning guide: no arc on DME (read only)', px[2] < 120, JSON.stringify(px));
 check('DME shows distance with a decimal point and speed 120', /^ *\d+\.\d$/.test(s.shown.bottomActive) && s.shown.bottomStandby === '  120', JSON.stringify(s.shown));
 await page.click('#panelList .card:nth-child(2) .identify');
 await wait();

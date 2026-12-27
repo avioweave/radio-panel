@@ -5,7 +5,7 @@
 //                         click the pictures to work their selectors, knobs and buttons
 // Without any panel the page shows a pretend panel ("preview") you can click, so it works everywhere.
 import { RadioPanels, createMockRadioPanels } from '../src/index.js';
-import { createRadioStack, turnKnob, swap, step, displayFor, formatCom, formatNav, formatAdf, formatSquawk } from './radios.js';
+import { createRadioStack, turnKnob, swap, step, displayFor, knobSteps, formatCom, formatNav, formatAdf, formatSquawk } from './radios.js';
 import { drawPicture, hitTest, nearestMode, GEOMETRY, PICTURE_W, PICTURE_H } from './picture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -274,7 +274,7 @@ function tick() {
     const [ba, bs] = displayFor(radios, m.bottom);
     p.setWindows({ topActive: ta, topStandby: ts, bottomActive: ba, bottomStandby: bs });   // unchanged = not resent
     const state = Object.fromEntries(['top', 'bottom'].map((row) => [row, { mode: m[row], swap: p.state[row].swap || !!p.userData.held?.[row] }]));
-    drawPicture(p.userData.ctx, { state, shown: p.shown, raw: p.userData.raw });
+    drawPicture(p.userData.ctx, { state, shown: p.shown, raw: p.userData.raw, steps: { top: knobSteps(m.top), bottom: knobSteps(m.bottom) } });
     const hint = p.userData.card?.querySelector('.hint');
     if (hint) {
       hint.textContent = m.top && m.bottom ? `Top row on ${m.top}, bottom row on ${m.bottom}. You can also click or drag the picture.`

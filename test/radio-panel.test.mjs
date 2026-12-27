@@ -5,7 +5,7 @@ import {
   RadioPanels, RadioPanel, createMockRadioPanels, INPUTS, MODES, REPORT_BYTES,
   decodeInput, encodeWindow, decodeWindow, buildReport, decodeReport, toHex,
 } from '../src/index.js';
-import { createRadioStack, turnKnob, swap, step, displayFor } from '../demo/radios.js';
+import { createRadioStack, turnKnob, swap, step, displayFor, knobSteps } from '../demo/radios.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const events = (target, type) => { const list = []; target.addEventListener(type, (e) => list.push(e.detail)); return list; };
@@ -218,4 +218,11 @@ test('sendRaw sends exact bytes until stopRaw, then the app output comes back', 
   assert.equal(toHex(bus.panels[0].reports.at(-1).bytes), toHex(raw), 'app updates wait while raw');
   p.stopRaw(); await p.settled();
   assert.equal(bus.panels[0].shown.topActive, '119.00');
+});
+
+test('demo: knobSteps says what each ring does, and null where the knob does nothing', () => {
+  assert.deepEqual(knobSteps('COM1'), { outer: '1 MHz', inner: '25 kHz' });
+  assert.deepEqual(knobSteps('NAV2'), { outer: '1 MHz', inner: '50 kHz' });
+  assert.equal(knobSteps('DME'), null);
+  assert.equal(knobSteps(null), null);
 });

@@ -8,7 +8,7 @@ button:hover { background: #30363d; }
 .readout { font-family: ui-monospace, monospace; font-size: 13px; background: #161b22; padding: 8px 10px; border-radius: 6px; }
 .card { margin: 14px 0; padding: 10px 12px; border: 1px solid #30363d; border-radius: 10px; background: #0f141a; }
 .card h3 { display: inline-block; margin: 0 8px 6px 0; }
-canvas { display: block; width: 100%; max-width: 900px; height: auto; touch-action: none; }
+canvas { display: block; width: 100%; max-width: 930px; height: auto; touch-action: none; }
 .log { font-family: ui-monospace, monospace; font-size: 13px; color: #c9d1d9; padding-left: 18px; }
 .lab { margin-top: 8px; }
 .lab summary { cursor: pointer; color: #ffd166; }

@@ -49,6 +49,21 @@ export function turnKnob(stack, mode, ring, delta) {
   }
 }
 
+/**
+ * What one click of each ring does in a selector position, as short words for the picture, or null when the knob
+ * does nothing there (DME only shows numbers). The PANEL has no limits of its own: it only reports clicks, and the
+ * program decides what a click means and where a value stops or wraps. These are the demo's choices.
+ */
+export function knobSteps(mode) {
+  switch (mode) {
+    case 'COM1': case 'COM2': return { outer: '1 MHz', inner: '25 kHz' };
+    case 'NAV1': case 'NAV2': return { outer: '1 MHz', inner: '50 kHz' };
+    case 'ADF': return { outer: '100 kHz', inner: '1 kHz' };
+    case 'XPDR': return { outer: 'left 2 digits', inner: 'right 2 digits' };
+    default: return null;
+  }
+}
+
 /** ACT/STBY: swap the active and standby values of that radio. */
 export function swap(stack, mode) {
   const r = stack[mode];

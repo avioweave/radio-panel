@@ -14,8 +14,8 @@ Not made, endorsed or supported by Logitech; the names are used only to say whic
 
 **Live demo:** https://lewismoten.github.io/avioweave-radio-panel/ (Chrome or Edge; works without a panel too)
 
-> Status: 0.1.0. Built from published protocol notes and tested against pretend (mock) panels only. **Not yet
-> tested on real hardware** (see Tested hardware).
+> Status: 0.2.0. Built from published protocol notes, tested against pretend (mock) panels, and **tried on one
+> real panel with macOS + Chrome** (see Tested hardware). Windows and Linux not tested yet.
 
 ## About the name
 
@@ -82,12 +82,12 @@ not reverse engineer the manufacturer's driver or software.
 ## Tested hardware
 
 Written for the Logitech G Saitek Pro Flight Radio Panel. Logitech's specification page lists model number
-**J-U0010**, USB `VID_06A3&PID_0D05`, USB 2.0 full speed. iFixit writes the model as "M/N JU0022", so the label on
-the panel's underside may differ; it still needs checking.
+**J-U0010**, USB `VID_06A3&PID_0D05`, USB 2.0 full speed. The panel this was tested with is labeled model **JU0022**
+(as iFixit also writes it), so both numbers are in use for the same USB id.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | **Not yet tested on real hardware.** |
+| macOS + Chrome | **Confirmed**, December 2026, one panel (model JU0022): Chrome lists it in the WebHID chooser with no driver; both selectors, both rings of both knobs and both ACT/STBY buttons work; all four windows show the demo's numbers with their decimal points in every selector position (steps 1-11 of the hands-on test below behaved as expected). The Display lab results and the read-on-connect check are still to come. |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
@@ -136,6 +136,19 @@ selector, dial the **standby** (right) number with the knob, and press ACT/STBY 
 | ADF | 100 kHz | 1 kHz (stops at 190 and 1750) | swap |
 | XPDR | left two digits (00-77) | right two digits (00-77) | swap |
 | DME | - | - | - (a pretend airplane flies past the NAV1 beacon at 120 knots) |
+
+**Where the limits come from.** The panel itself has no minimum or maximum: it only reports "this ring turned one
+click this way", and the program decides what a click means and where a number stops or wraps. The demo uses the
+real-world bands: COM 118.000-136.975 MHz (aircraft voice radio), NAV 108.00-117.95 MHz (VOR and ILS beacons), ADF
+190-1750 kHz (low-frequency beacons and AM broadcast), and transponder codes 0000-7777 (each digit 0-7, because
+squawk codes are octal). A flight simulator would use its own limits. **DME** (distance measuring equipment) is
+not something you tune: it shows the distance to the beacon a NAV radio is tuned to (and here the speed toward it),
+so the knob and ACT/STBY do nothing in that position.
+
+**Which window the knob changes.** In each row of the picture the standby window has a blue outline joined by a
+line to an arc beside the knob; the arc has **+** at its upper end (turn clockwise) and **-** at its lower end, and
+the small words next to the knob say what one click of each ring does in the current position. In DME the guide is
+replaced by "read only".
 
 (The panel's printed manual uses ACT/STBY in XPDR mode to choose which two digits the knobs set, hence the "XPDR
 DIGIT" label on the button. The demo keeps it simpler: the outer ring sets the left pair, the inner knob the right
@@ -346,15 +359,13 @@ bytes as the panel's HID descriptor declares (22 per the sources).
 
 ### Not confirmed yet (needs the real panel)
 
-- That Chrome on macOS lists the panel in the WebHID chooser and accepts `sendFeatureReport(0, …)` with 22 bytes.
 - The panel's real HID report descriptor (no public source prints it; the pretend panel only copies the sizes).
 - Whether `receiveFeatureReport(0)` returns the switch bytes, as it does on the multi panel.
 - The digit codes beyond 0-9, blank and the decimal point. On the multi panel, which shares this digit scheme, the
   real panel showed only the low hex digit of each byte (`0x13` showed `3`) and a byte ending in `E` was a minus on
   its bottom row only. Seen on the multi panel, not yet checked on the radio panel; the radio panel may differ
   because it uses the high hex digit (`0xD_`) for the decimal point.
-- The knob report style (above), each ring's direction, and the dash code.
-- The model label (J-U0010 per Logitech, JU0022 per iFixit).
+- Which of the two knob report styles (above) the panel uses (the library handles both, and counting worked on the real panel), and the dash code.
 
 ### Sources
 
