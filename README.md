@@ -345,6 +345,11 @@ Every report carries both selector positions.
 Decimal points (`0xD0`-`0xD9`) and dashes work in all four windows, top and bottom, active and standby (seen on a
 real panel).
 
+**Brightness:** there is no brightness setting (nothing in the panel's descriptor for it). On a real panel the
+digits look brighter when fewer segments are lit at once, and dimmer when many are, as if the LEDs share a fixed
+amount of power. That's the panel's electronics, not something a program can change; a dash or a `1` will simply
+look brighter than `8.8.8.8.8.`.
+
 So on the radio panel the high hex digit picks the extra: `D` adds the decimal point, `E` makes a dash, anything
 else adds nothing. This differs from the multi panel, where a *low* hex digit of `E` was the dash (bottom row only).
 
