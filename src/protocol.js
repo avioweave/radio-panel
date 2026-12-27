@@ -74,7 +74,7 @@ export function inputValue(bytes) {
 //   0x0F        blank                                             (fpanels, SaitekBridge; saitek-plugin-xplane
 //                                                                   uses 0xFF: any non-digit value blanks it)
 //   0xD0 | n    digit n with the decimal point after it lit       (all three sources)
-//   0xE0        a dash / minus sign                               (fpanels: "1110xxxx"; seen on a real panel, top row)
+//   0xE0-0xEF   a dash / minus sign                               (fpanels: "1110xxxx"; seen on a real panel, all windows)
 // Seen on a real panel (Display lab, top active window, bytes 13 D3 E0 FF showed "33.-" and a blank): with any other
 // high hex digit (seen with 0x1_) only the low hex digit counts, so 0x13 shows 3; a low hex digit above 9 is blank.
 export const BLANK = 0x0f;
