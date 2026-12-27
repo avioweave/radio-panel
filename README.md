@@ -91,6 +91,18 @@ Written for the Logitech G Saitek Pro Flight Radio Panel. Logitech's specificati
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on real hardware. |
 
+### What we learned on real hardware
+
+In short (details in the sections linked):
+
+- Chrome on macOS lists the panel with no driver, and every control reports as described in "How it works".
+- Asking for feature report 0 returns the 3 switch bytes, so both selectors are known the moment the page connects.
+- Digits: only the low hex digit shows (0-9); `D0`-`D9` add the decimal point and `E0`-`EF` are a dash, in all four
+  windows; a low hex digit of A-F is blank (see Digit codes).
+- The panel's own descriptor: 24 switch bits in; 20 digit bytes plus 14 unexplained bits out (see "What the panel
+  says about itself").
+- There is no brightness control; the digits look brighter when fewer segments are lit.
+
 ### Hands-on test (for whoever has the panel)
 
 1. Plug the panel straight into the computer (not a USB 3 hub). Quit any other program that drives it.
