@@ -6,6 +6,8 @@ AvioWeave Radio Panel. Part of the AvioWeave family of browser-based flight simu
 collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
 
+**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+
 This library talks to a USB flight simulator **radio panel** straight from a web page: it reads the panel's two mode
 selectors, its two ACT/STBY buttons and its two double (concentric) tuning knobs, and it sets the panel's four
 windows of five 7-segment digits, including their decimal points. Plain JavaScript modules (WebHID), no
