@@ -1,5 +1,5 @@
 {
-  "name": "@lewismoten/avioweave-radio-panel",
+  "name": "@avioweave/radio-panel",
   "version": "0.2.0",
   "description": "AvioWeave Radio Panel. Part of the AvioWeave family of browser-based flight simulator peripherals.",
   "type": "module",
@@ -27,10 +27,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lewismoten/avioweave-radio-panel.git"
+    "url": "git+https://github.com/avioweave/radio-panel.git"
   },
-  "homepage": "https://lewismoten.github.io/avioweave-radio-panel/",
+  "homepage": "https://avioweave.github.io/radio-panel/",
   "bugs": {
-    "url": "https://github.com/lewismoten/avioweave-radio-panel/issues"
+    "url": "https://github.com/avioweave/radio-panel/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

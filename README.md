@@ -6,7 +6,7 @@ AvioWeave Radio Panel. Part of the AvioWeave family of browser-based flight simu
 collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
 
-**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+**See the family together:** [AvioWeave Sim](https://github.com/avioweave/sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://avioweave.github.io/sim/ All AvioWeave libraries: https://github.com/avioweave and https://avioweave.github.io/
 
 This library talks to a USB flight simulator **radio panel** straight from a web page: it reads the panel's two mode
 selectors, its two ACT/STBY buttons and its two double (concentric) tuning knobs, and it sets the panel's four
@@ -16,7 +16,7 @@ dependencies, no build step.
 Works with the **Logitech G Flight Radio Panel** (formerly Saitek Pro Flight Radio Panel), USB id `06A3:0D05`.
 Not made, endorsed or supported by Logitech; the names are used only to say which hardware this talks to.
 
-**Live demo:** https://lewismoten.github.io/avioweave-radio-panel/ (Chrome or Edge; works without a panel too)
+**Live demo:** https://avioweave.github.io/radio-panel/ (Chrome or Edge; works without a panel too)
 
 > Status: 0.2.0. Built from published protocol notes, tested against pretend (mock) panels, and **tried on one
 > real panel with macOS + Chrome** (see Tested hardware). Windows and Linux not tested yet.
@@ -110,7 +110,7 @@ In short (details in the sections linked):
 ### Hands-on test (for whoever has the panel)
 
 1. Plug the panel straight into the computer (not a USB 3 hub). Quit any other program that drives it.
-2. Open the live demo (https://lewismoten.github.io/avioweave-radio-panel/) in Chrome, or in this folder run
+2. Open the live demo (https://avioweave.github.io/radio-panel/) in Chrome, or in this folder run
    `python3 -m http.server 8000` and open `http://localhost:8000/`.
 3. Click **Connect panel**. Expected: the chooser lists the radio panel; pick it. A card "Radio panel “panel 1”"
    appears. Note whether the card's picture already points both selectors at the right labels (the page asks the
@@ -195,15 +195,15 @@ pretend panels behind the Connect button (`&panels=4` for four): the same code p
 
 ## Install
 
-The package name is **`@lewismoten/avioweave-radio-panel`**. It is plain ES modules with no build step, so you can
+The package name is **`@avioweave/radio-panel`**. It is plain ES modules with no build step, so you can
 also copy the `src/` folder into your project, or install straight from GitHub (it is not on the npm registry yet):
 
 ```sh
-npm install github:lewismoten/avioweave-radio-panel
+npm install github:avioweave/radio-panel
 ```
 
 ```js
-import { RadioPanels } from '@lewismoten/avioweave-radio-panel';
+import { RadioPanels } from '@avioweave/radio-panel';
 ```
 
 ## Connect, show digits, read the knobs
